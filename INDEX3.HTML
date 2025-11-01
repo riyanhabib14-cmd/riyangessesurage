@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Riyan's Smart Age Guesser</title>
+<style>
+body{font-family:Poppins,Arial,sans-serif;background:linear-gradient(135deg,#4f46e5,#6366f1);margin:0;padding:0;color:#222;text-align:center}
+.container{max-width:520px;margin:2rem auto;background:#fff;padding:2rem;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,0.12)}
+input,button{width:100%;padding:10px;margin-top:10px;border-radius:10px;border:1px solid #ccc;font-size:16px}
+button{background:#4f46e5;color:#fff;font-weight:600;cursor:pointer}
+button:hover{background:#4338ca}
+.hidden{display:none}
+#certificate{background:#eef;padding:18px;border-radius:12px}
+.small{font-size:13px;color:#666;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Riyan's Smart Age Guesser</h1>
+
+  <!-- Start -->
+  <div id="start">
+    <p>Enter your name:</p>
+    <input id="username" placeholder="Your name" />
+    <p>Enter your phone number (required):</p>
+    <input id="userphone" placeholder="+254..." />
+    <div class="small">We will use this to identify callers. If your device is banned, you cannot take the quiz.</div>
+    <button onclick="startQuiz()">Start Quiz</button>
+  </div>
+
+  <!-- Quiz -->
+  <div id="quiz" class="hidden">
+    <h2 id="question"></h2>
+    <div id="options"></div>
+  </div>
+
+  <!-- Result -->
+  <div id="result" class="hidden">
+    <div id="certificate">
+      <h2>🎉 Certificate of Age Guess 🎉</h2>
+      <p>This certifies that <b id="certName"></b></p>
+      <p>is approximately <b id="certAge"></b> years old!</p>
+      <p>For any issues, contact: <b>+254768400400</b></p>
+    </div>
+    <button onclick="downloadCert()">Download Certificate</button>
+    <button onclick="window.location.reload()">Try Again</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+<script>
+// --- Questions
+const questions = [
+  { q: "What time do you sleep?", o: ["Before 9pm","9–11pm","After midnight"], v:[10,20,30] },
+  { q: "What’s your favorite app?", o: ["TikTok","Instagram","Facebook"], v:[15,22,30] },
+  { q: "Do you go to school, college, or work?", o: ["School","College","Work"], v:[13,21,30] },
+  { q: "How often do you drink coffee or tea?", o: ["Never","Sometimes","Daily"], v:[12,20,35] },
+  { q: "Favorite music type?", o: ["Kids/Pop","Hip-Hop","Old Classics"], v:[10,20,40] },
+  { q: "What device do you use most?", o: ["Tablet","Phone","Laptop"], v:[12,18,28] },
+  { q: "What time do you wake up?", o: ["Before 7am","7–9am","After 9am"], v:[35,20,10] },
+  { q: "What’s your favorite cartoon or show?", o: ["Cartoons","Series","News"], v:[10,20,40] },
+  { q: "Do you play video games?", o: ["Yes","Sometimes","No"], v:[15,20,35] },
+  { q: "How do you celebrate birthdays?", o: ["Cake & Party","Hang out","Quiet day"], v:[10,20,35] }
+];
+
+// --- Storage keys
+const USERS_KEY = "riyan_usersList_v2";
+const BANNED_KEY = "riyan_bannedList_v2";
+
+// --- Load lists
+let usersList = JSON.parse(localStorage.getItem(USERS_KEY) || "[]");
+let bannedList = JSON.parse(localStorage.getItem(BANNED_KEY) || "[]");
+
+// --- Device ID (hidden)
+function getDeviceId(){
+  let id = localStorage.getItem("riyan_device_id");
+  if(!id){
+    id = 'dev-' + Math.random().toString(36).substr(2,9);
+    localStorage.setItem("riyan_device_id", id);
+  }
+  return id;
+}
+const deviceId = getDeviceId();
+
+// --- Question shuffle every 5 minutes
+function shuffleArray(arr){ for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]] } return arr }
+let questionsSet = shuffleArray([...questions]);
+setInterval(()=>{ questionsSet = shuffleArray([...questions]); }, 5*60*1000);
+
+let idx=0, score=0;
+
+// --- DOM elements
+const startDiv = document.getElementById("start");
+const quizDiv = document.getElementById("quiz");
+const resultDiv = document.getElementById("result");
+const questionEl = document.getElementById("question");
+const optionsEl = document.getElementById("options");
+const certName = document.getElementById("certName");
+const certAge = document.getElementById("certAge");
+
+// --- Start quiz
+function startQuiz(){
+  const name = document.getElementById("username").value.trim();
+  const phone = document.getElementById("userphone").value.trim();
+  if(!name) return alert("Please enter your name!");
+  if(!phone) return alert("Please enter your phone number!");
+  if(isBanned()) { alert("This device is banned."); return; }
+
+  usersList.push({name:name, phone:phone, deviceId:deviceId, date:new Date().toISOString()});
+  localStorage.setItem(USERS_KEY, JSON.stringify(usersList));
+
+  startDiv.classList.add("hidden");
+  quizDiv.classList.remove("hidden");
+  idx=0; score=0;
+  showQuestion();
+}
+
+// --- Ban check
+function isBanned(){ return bannedList.includes(deviceId); }
+
+// --- Show question
+function showQuestion(){
+  if(idx >= questionsSet.length) return finishQuiz();
+  const q = questionsSet[idx];
+  questionEl.textContent = q.q;
+  optionsEl.innerHTML = "";
+  q.o.forEach((opt,i)=>{
+    const btn = document.createElement("button");
+    btn.textContent = opt;
+    btn.onclick = () => { score += q.v[i]; idx++; showQuestion(); };
+    btn.style="width:100%;padding:10px;margin-top:8px;border-radius:8px;border:1px solid #ccc;text-align:left";
+    optionsEl.appendChild(btn);
+  });
+}
+
+// --- Finish quiz
+function finishQuiz(){
+  quizDiv.classList.add("hidden");
+  resultDiv.classList.remove("hidden");
+  const age = Math.round(score / questionsSet.length);
+  certName.textContent = document.getElementById("username").value;
+  certAge.textContent = age;
+  confetti({particleCount:180, spread:100, origin:{y:0.6}});
+}
+
+// --- Download certificate
+function downloadCert(){
+  html2canvas(document.getElementById("certificate")).then(canvas=>{
+    const a=document.createElement("a"); a.download="age-certificate.png"; a.href=canvas.toDataURL(); a.click();
+  });
+}
+</script>
+</body>
+</html>
